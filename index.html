@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>工程設計平台｜專屬連結開啟</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style id="gate-style">
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #F3F5F8; color: #0F172A;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif;
+    }
+    .gate-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .gate-card {
+      max-width: 460px; width: 100%; background: #FFFFFF;
+      border: 1px solid #E2E8F0; border-radius: 12px; padding: 28px 26px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06); text-align: center;
+    }
+    .gate-badge {
+      display: inline-block; padding: 4px 10px; border-radius: 6px;
+      background: #EFF6FF; color: #1D4ED8; font-weight: 700; font-size: 12px; margin-bottom: 12px;
+    }
+    .gate-card h1 { margin: 0 0 8px; font-size: 18px; }
+    .gate-card p { margin: 0; font-size: 13.5px; color: #475569; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div id="gate-screen" class="gate-wrap">
+    <div class="gate-card">
+      <div class="gate-badge">24HR CLOUD WORKBENCH</div>
+      <h1 id="gate-title">正在驗證專屬存取連結...</h1>
+      <p id="gate-msg">請稍候，系統正自動載入電源與變壓器設計模擬環境（免輸入密碼）。</p>
+    </div>
+  </div>
+  <script>
+    (async function() {
+      function b64UrlToBytes(s) {
+        let b = s.replace(/-/g, '+').replace(/_/g, '/');
+        while (b.length % 4) b += '=';
+        const bin = atob(b);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+      }
+      function b64ToBytes(b) {
+        const bin = atob(b);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+      }
+      function extractKeyFromUrl() {
+        const hash = window.location.hash.replace(/^#/, '');
+        const hp = new URLSearchParams(hash);
+        if (hp.get('k')) return hp.get('k');
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get('k')) {
+          const k = sp.get('k');
+          history.replaceState(null, '', window.location.pathname + '#k=' + encodeURIComponent(k));
+          return k;
+        }
+        return null;
+      }
+      const keyStr = extractKeyFromUrl();
+      const tEl = document.getElementById('gate-title');
+      const mEl = document.getElementById('gate-msg');
+      if (!keyStr) {
+        tEl.textContent = '需使用專屬連結開啟';
+        mEl.textContent = '此工程設計網頁採「知道完整專屬連結才能開啟（免密碼）」保護機制。請透過擁有者分享之完整連結直接進入。';
+        return;
+      }
+      try {
+        const resp = await fetch('./app.enc.json', { cache: 'no-cache' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const pkg = await resp.json();
+        const rawKey = b64UrlToBytes(keyStr.trim());
+        const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: b64UrlToBytes(pkg.iv) },
+          cryptoKey,
+          b64ToBytes(pkg.ct)
+        );
+        const app = JSON.parse(new TextDecoder().decode(plainBuf));
+        document.title = app.title;
+        const gateStyle = document.getElementById('gate-style');
+        const appStyle = document.createElement('style');
+        appStyle.textContent = app.css;
+        document.head.appendChild(appStyle);
+        if (gateStyle) gateStyle.remove();
+        document.body.innerHTML = app.bodyHtml;
+        const runner = new Function(app.appJs);
+        runner();
+      } catch (err) {
+        tEl.textContent = '專屬連結無效或不完整';
+        mEl.textContent = '無法解鎖應用程式，請確認您開啟的專屬連結是否完整無缺漏（無須輸入密碼）。';
+      }
+    })();
+  </script>
+</body>
+</html>
